@@ -101,7 +101,7 @@ class DWR500V(Router):
         except ValueError as e:
             raise RouterError(f"unexpected inbox response: {raw[:200]!r}") from e
 
-    def inbox(self):
+    def _fetch_inbox(self):
         first = self._inbox_page(1)
         rows = list(first.get("data") or [])
         total_pages = int(first.get("totalPage") or 1)

@@ -48,12 +48,26 @@ class Message:
         return d
 
 
+_EPOCH = datetime.min.replace(tzinfo=timezone.utc)
+
+
+def _newest_first_key(m: Message):
+    # Sorted with reverse=True: timestamped messages first (newest at the top),
+    # then by numeric/string message_id as a tie-breaker.
+    try:
+        mid = (int(m.message_id), "")
+    except (TypeError, ValueError):
+        mid = (-1, str(m.message_id))
+    return (m.timestamp is not None, m.timestamp or _EPOCH, mid)
+
+
 class Router(ABC):
     """Abstract base every device driver implements.
 
     Subclasses set `model` (its registry key) and implement `login()` and
-    `inbox()`. `send()` and `delete()` are optional and raise
-    NotImplementedError unless a driver overrides them.
+    `_fetch_inbox()`; `inbox()` then returns messages newest first. `send()`
+    and `delete()` are optional and raise NotImplementedError unless a driver
+    overrides them.
     """
 
     #: unique key used to select this driver on the CLI (e.g. "dlink-dwr500v")
@@ -91,8 +105,19 @@ class Router(ABC):
         """Authenticate and establish a session. Raise RouterError on failure."""
 
     @abstractmethod
+    def _fetch_inbox(self) -> list[Message]:
+        """Return all inbox messages as `Message` objects, in any order.
+
+        Drivers implement this; callers use `inbox()`, which sorts the result.
+        """
+
     def inbox(self) -> list[Message]:
-        """Return all inbox messages, normalized to `Message` objects."""
+        """All inbox messages, newest first, the same for every driver.
+
+        Sorted by timestamp, then message_id to break ties. Messages with no
+        timestamp go last.
+        """
+        return sorted(self._fetch_inbox(), key=_newest_first_key, reverse=True)
 
     # --- optional operations ------------------------------------------------
 

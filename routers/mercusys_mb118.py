@@ -177,7 +177,7 @@ class MercusysMB118(Router):
             self._logged_in = False
             self._token = None
 
-    def inbox(self):
+    def _fetch_inbox(self):
         total = int(self._act([(ACT_GET, "LTE_SMS_RECVMSGBOX", ["totalNumber"])])[0]
                     .get("totalNumber", 0))
         messages = []
