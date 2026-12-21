@@ -17,7 +17,7 @@ index page, /js/tpEncrypt.js, /js/encrypt.js and /main/lteSmsInbox.htm:
     and the response body is AES-encrypted with the same key.
   * Payload: "<act types joined by &>\\r\\n" then, per action,
       "[<OID>#<stack>#<pstack>]<n>,<attr count>\\r\\n<attrs, one per line>\\r\\n"
-  * SMS inbox: GET LTE_SMS_RECVMSGBOX totalNumber, then per page
+  * SMS inbox: SET LTE_SMS_RECVMSGBOX PageNumber=0 (as the web UI does), then per page
       SET LTE_SMS_RECVMSGBOX PageNumber=<p> + GL LTE_SMS_RECVMSGENTRY
     (8 messages per page). Listing does not mark messages as read.
   * receivedTime is router-local ("YYYY-MM-DD HH:MM:SS"); the UTC offset
@@ -32,7 +32,6 @@ drivers keep working without it).
 import base64
 import hashlib
 import http.cookiejar
-import math
 import re
 import secrets
 import urllib.error
@@ -47,6 +46,7 @@ from .base import Message, Router, RouterError
 ACT_GET, ACT_SET, ACT_GL = 1, 2, 5
 DEFAULT_STACK = "0,0,0,0,0,0"
 PAGE_SIZE = 8
+MAX_PAGES = 100  # safety cap on paging (800 messages)
 
 
 def _crypto():
@@ -178,16 +178,26 @@ class MercusysMB118(Router):
             self._token = None
 
     def _fetch_inbox(self):
-        total = int(self._act([(ACT_GET, "LTE_SMS_RECVMSGBOX", ["totalNumber"])])[0]
-                    .get("totalNumber", 0))
-        messages = []
-        for page in range(1, math.ceil(total / PAGE_SIZE) + 1):
+        # Mirror the web UI, which sets PageNumber=0 before anything else. The
+        # box's totalNumber can read 0 until a page has been selected (seen
+        # after the router restarted), so it isn't trusted for paging either:
+        # read pages until one comes back empty or short.
+        self._act([(ACT_SET, "LTE_SMS_RECVMSGBOX", ["PageNumber=0"])])
+        messages, seen = [], set()
+        for page in range(1, MAX_PAGES + 1):
             sections = self._act([
                 (ACT_SET, "LTE_SMS_RECVMSGBOX", [f"PageNumber={page}"]),
                 (ACT_GL, "LTE_SMS_RECVMSGENTRY",
                  ["index", "from", "content", "receivedTime", "unread"]),
             ])
-            messages.extend(s for s in sections if "index" in s)
+            entries = [s for s in sections if "index" in s]
+            new = [s for s in entries if s["index"] not in seen]
+            if not new:  # past the end (empty), or the router repeated a page
+                break
+            seen.update(s["index"] for s in new)
+            messages.extend(new)
+            if len(entries) < PAGE_SIZE:
+                break
         offset = self._router_utc_offset()
         return [self._normalize(row, offset) for row in messages]
 
