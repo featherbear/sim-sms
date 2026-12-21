@@ -33,6 +33,14 @@ class DWR500V(Router):
     description = "D-Link DWR-500V (Vodafone AU)"
     default_username = "admin"
 
+    @classmethod
+    def identify(cls, homepage):
+        # The login page's title is the model, e.g. <title>DWR-500V</title>
+        m = re.search(r"<title>\s*([^<]+?)\s*</title>", homepage, re.I)
+        if m and m.group(1) == "DWR-500V":
+            return m.group(1)
+        return None
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.base = f"http://{self.host}"

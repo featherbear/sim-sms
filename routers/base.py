@@ -72,6 +72,18 @@ class Router(ABC):
         self.password = password
         self.timeout = timeout
 
+    # --- detection ----------------------------------------------------------
+
+    @classmethod
+    def identify(cls, homepage: str) -> Optional[str]:
+        """Return the device's reported model name if `homepage` (the HTML of
+        GET / , fetched without logging in) is this driver's device, else None.
+
+        Must not need a login, so detection never costs a failed attempt.
+        Drivers that can't be detected keep this default.
+        """
+        return None
+
     # --- required operations ------------------------------------------------
 
     @abstractmethod
